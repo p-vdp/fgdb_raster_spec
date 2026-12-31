@@ -38,7 +38,9 @@ The following files are present in ``empty_raster.gdb`` but not ``empty.gdb``
 The above files are therefore the set of tables for a single raster.
 
 Adding new rasters to the same GDB causes another set of 5 tables (each table has a .gdbtable, .gdbindexe and .gdbtablx) to be created.
-They appear to be numbered/lettered sequentially although it is not clear how it is decided whether a table ends with a number of letter.
+In the test GDBs, each `.gdbtable` filename is `a{FID:08x}.gdbtable` from its 1-based row `FID` in `a00000001.gdbtable` (`GDB_SystemCatalog`) in lowercase hex (IDs 1–9 end in digits; 10–13 end in `a`–`d`).
+In all three test GDBs, `FID = 8` (`GDB_ReplicaLog`) has `FileFormat = 2` and no `a00000008.gdbtable` on disk, while every other catalog entry has `FileFormat = 0` and a corresponding `.gdbtable` file.
+In `GDB_SystemCatalog`, a raster `<name>`'s 5 tables are named `<name>` (`a00000009`), `fras_ras_<name>` (`a0000000a`), `fras_aux_<name>` (`a0000000b`), `fras_blk_<name>` (`a0000000c`), and `fras_bnd_<name>` (`a0000000d`).
 
 The .gdbtable containing the actual pixel data shares the same name as the .blk_key_index.atx/.col_index.atx/.row_index.atx/.band_index.atx files, which
 appear once per dataset.

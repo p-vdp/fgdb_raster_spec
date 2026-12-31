@@ -31,6 +31,7 @@
 # WARNING: proof-of-concept code of the https://github.com/rouault/dump_gdbtable/wiki/FGDB-Spec
 # not production ready, not all cases handled, etc...
 
+import os
 import struct
 import sys
 import tempfile
@@ -230,6 +231,72 @@ def multipatch_part_type_to_str(type):
     if type == 6:
         return "triangles"
     return "unknown"
+
+
+# GDB_SystemCatalog is always table ID 1 in an ESRI File Geodatabase.
+CATALOG_TABLE = "a00000001.gdbtable"
+CATALOG_INDEX = "a00000001.gdbtablx"
+RASTER_KINDS = ("ras", "aux", "blk", "bnd")
+
+
+def read_system_catalog(gdb_dir: str) -> dict[int, str]:
+    """Read 1-based {fid: name} entries from GDB_SystemCatalog in gdb_dir."""
+    table_path = os.path.join(gdb_dir, CATALOG_TABLE)
+    tablx_path = os.path.join(gdb_dir, CATALOG_INDEX)
+    with open(tablx_path, "rb") as fx, open(table_path, "rb") as f:
+        fx.seek(8, 0)
+        nfeaturesx = read_int32(fx)
+        size_tablx_offsets = read_int32(fx)
+        catalog: dict[int, str] = {}
+        for fid in range(nfeaturesx):
+            fx.seek(16 + fid * size_tablx_offsets, 0)
+            feature_offset = read_int32(fx)
+            if feature_offset == 0:
+                continue
+            f.seek(feature_offset, 0)
+            f.read(4)
+            name = f.read(read_varuint(f)).decode("utf-8")
+            catalog[fid + 1] = name
+        return catalog
+
+
+def infer_table_role(name: str, catalog_names: frozenset[str]) -> str:
+    """Classify a catalog table name as system, raster component, footprint, or table."""
+    if name.startswith("GDB_"):
+        return "system"
+    for kind in RASTER_KINDS:
+        if (base := name.removeprefix(f"fras_{kind}_")) != name:
+            return f"raster_{kind} ({base})"
+    if f"fras_ras_{name}" in catalog_names:
+        return f"raster_footprint ({name})"
+    return "table"
+
+
+def format_system_catalog(
+    catalog: dict[int, str],
+    table_file: str,
+    on_disk: frozenset[str],
+) -> str:
+    """Format catalog identity for table_file and directory hex-ID match summary."""
+    by_file = {f"a{fid:08x}.gdbtable": (fid, name) for fid, name in catalog.items()}
+    matched = on_disk & by_file.keys()
+    unmatched = on_disk - by_file.keys()
+    lines = [f"table_file = {table_file}"]
+    if (current := by_file.get(table_file)) is not None:
+        fid, name = current
+        role = infer_table_role(name, frozenset(catalog.values()))
+        lines.extend(
+            (
+                f"catalog_id = {fid:d} (0x{fid:08x})",
+                f"table_name = {name}",
+                f"table_role = {role}",
+            )
+        )
+    else:
+        lines.append("table_in_catalog = 0")
+    lines.append(f"matched_hex_ids = {len(matched):d}/{len(on_disk):d}")
+    lines.append(f"unmatched_files = {len(unmatched):d}")
+    return "\n".join(lines)
 
 
 if len(sys.argv) != 2:
@@ -880,3 +947,12 @@ with (
 
             else:
                 print(f"unhandled type : {fields[ifield].type:d}")
+
+    gdb_dir = os.path.dirname(filename) or "."
+    dir_entries = frozenset(os.listdir(gdb_dir))
+    if CATALOG_TABLE in dir_entries and CATALOG_INDEX in dir_entries:
+        catalog = read_system_catalog(gdb_dir)
+        on_disk = frozenset(name for name in dir_entries if name.endswith(".gdbtable"))
+        print()
+        print("------SYSTEM CATALOG------")
+        print(format_system_catalog(catalog, os.path.basename(filename), on_disk))
