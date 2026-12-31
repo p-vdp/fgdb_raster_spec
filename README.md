@@ -37,7 +37,7 @@ The following files are present in ``empty_raster.gdb`` but not ``empty.gdb``
 
 The above files are therefore the set of tables for a single raster.
 
-Adding new rasters to the same GDB causes another set of 5 tables (each table has a .gdbtable, .gdbindexe and .gdbtablx) to be created.
+Adding new rasters to the same GDB causes another set of 5 tables (each table has a .gdbtable, .gdbindex, and .gdbtablx) to be created.
 In the test GDBs, each `.gdbtable` filename is `a{FID:08x}.gdbtable` from its 1-based row `FID` in `a00000001.gdbtable` (`GDB_SystemCatalog`) in lowercase hex (IDs 1–9 end in digits; 10–13 end in `a`–`d`).
 In all three test GDBs, `FID = 8` (`GDB_ReplicaLog`) has `FileFormat = 2` and no `a00000008.gdbtable` on disk, while every other catalog entry has `FileFormat = 0` and a corresponding `.gdbtable` file.
 In `GDB_SystemCatalog`, a raster `<name>`'s 5 tables are named `<name>` (`a00000009`), `fras_ras_<name>` (`a0000000a`), `fras_aux_<name>` (`a0000000b`), `fras_blk_<name>` (`a0000000c`), and `fras_bnd_<name>` (`a0000000d`).
@@ -168,15 +168,43 @@ Fields:
 | `crs_wkt_len`       | `2`           | `uint16` LE                   | Length of `crs_wkt` in **bytes** (not characters)          |
 | `crs_wkt`           | `crs_wkt_len` | UTF-16LE                      | CRS WKT (`crs_wkt_len // 2` code units, no BOM/NUL)        |
 | `magic3`            | `1`           | `uint8`                       | Domain/tolerance flag (`1` = XY, `7` = XY+M+Z) (2)         |
-| Domain & tolerances | `32` / `80`   | `float64` LE                  | Spatial origins, scales, tolerances (`4`/`10` doubles) (2) |
+| Domain and tolerances | `32` / `80`   | `float64` LE                  | Spatial origins, scales, tolerances (`4`/`10` doubles) (2) |
 | `raster_type`       | `1`           | `uint8`                       | `1` (`MANAGED`) in both test GDBs (3)                      |
 
 In `empty_raster.gdb`, `crs_wkt_len = 834` bytes (`417` chars) storing `PROJCS["British_National_Grid",...]` (`magic3 = 7`). In `all_ones.gdb`, `crs_wkt_len = 76` bytes (`38` chars) storing `{B286C06B-0879-11D2-AACA-00C04FA33C20}` (ESRI's `UnknownCoordinateSystem` GUID, `magic3 = 1`).
 
 Fixture caveats:
-- (1) `flag`: bit 0 = nullable per `dump_gdb.py` (consistent with row 1's null bitmap); non-nullable (`flag & 1 == 0`) and bit 2 (`4`) are not verified by a fixture here.
-- (2) `magic3` / domain & tolerances: only `1` (`4` doubles / `32` B, XY) and `7` (`10` doubles / `80` B, XY+M+Z) are observed in the fixtures; `0` (`0` B) and `5` (`7` doubles / `56` B, XY+Z) are from `dump_gdb.py`.
+- (1) `flag`: bit 0 = nullable per `dump_gdb.py` (consistent with row 1's null bitmap); non-nullable (`flag and 1 == 0`) and bit 2 (`4`) are not verified by a fixture here.
+- (2) `magic3` / domain and tolerances: only `1` (`4` doubles / `32` B, XY) and `7` (`10` doubles / `80` B, XY+M+Z) are observed in the fixtures; `0` (`0` B) and `5` (`7` doubles / `56` B, XY+Z) are from `dump_gdb.py`.
 - (3) `raster_type`: per GDAL `OpenFileGDB` (`ogr/ogrsf_frmts/openfilegdb/filegdbtable.cpp`, `FileGDBRasterField::Type`), `0` = `EXTERNAL`, `1` = `MANAGED` (4-byte `int32` `raster_id` row payload), `2` = `INLINE` (`0` and `2` use a `varuint`-prefixed row payload); only `1` is observed in these fixtures.
+
+
+Open Gaps
+=========
+Remaining undocumented areas in the FGDB raster specification:
+
+### Existing fixtures (`empty_raster.gdb`, `all_ones.gdb`)
+
+| Area | Details |
+| --- | --- |
+| `fras_ras_*` (`a0000000a`) | Decode `storage_def` (51-byte blob), `raster_flags`, and `description`. |
+| `fras_aux_*` (`a0000000b`) | Decode `type` codes (`2`, `4`, `9` observed in `all_ones.gdb`) and `object` blobs, including COM/ArcObjects GUID-prefixed streams and `IPropertySet` `VARIANT` framing (`HAS_TABLE`, `HAS_XFORM`, band metadata), band statistics (big-endian doubles in `type = 2`), and histograms. |
+| `fras_blk_*` (`a0000000c`) | Decode `block_data` framing/payloads (zlib `0x78 0x9c` stream in `all_ones.gdb`), pixel and tile-row orientation (top-down vs. bottom-up), partial-tile pixel placement/padding (5×5 in 128×128), and the 18-character `block_key` encoding. |
+| `fras_bnd_*` (`a0000000d`) | Decode `band_flags`, `band_types` (pixel depth and compression bitfields), `cdate`/`mdate` (`int32` Unix epoch seconds vs. FGDB `datetime`), `srid` to `GDB_SpatialRefs` (`a00000003`), CRS precedence across `a00000009`/`GDB_SpatialRefs`/`GDB_Items`, exact geotransform and pixel-center vs. outer-edge (`AREA_OR_POINT`) derivation (`block_origin_x/y`, `eminx/y/maxx/y`), and empty-raster detection (`empty_raster.gdb`). |
+| Catalog and XML metadata | Document raster registration in `GDB_Items` (`a00000004`, `DERasterDataset`/`DERasterBand` `Definition` and `Documentation` XML), `GDB_ItemRelationships` (`a00000006`), `GDB_DBTune`, the 4-byte `gdb` file, and `FileFormat` codes. |
+
+### Needs new `.gdb` fixtures
+
+| Area | Details |
+| --- | --- |
+| Compression codecs | `NONE`, `LZ77`, `JPEG` (with quality), and `JPEG 2000` (with quality), including multi-band interleaved JPEG/JP2 blocks (YCbCr vs. RGB) and pyramid compression inheritance. |
+| NoData and masks | Per-tile NoData bit masks (presence flag, alignment, byte/bit order) vs. sentinel NoData values, and their interaction with compression and statistics. |
+| Pixel types and bit depths | 1/2/4/8/16/32/64-bit signed/unsigned/float, MSB/LSB sub-byte bit packing, per-type endianness, `NaN`/`Inf`, complex types, band scale/offset/units, and 1-bit pyramid restrictions. |
+| Tiling, pyramids and mosaicking | Custom tile sizes (`128×128`, `256×256`), edge/partial tiles, sparse (omitted) blocks, negative `row_nbr`/`col_nbr` and signed `block_key` encoding, pyramid level rounding (`floor` vs. `ceil` for odd dimensions), resampling (`Nearest`, `Bilinear`, `Cubic`), and partial pyramiding / pyramid reference points. |
+| Multiband, color, CRS and discovery | Multiband row/block layout (`sequence_nbr`, band-sequential vs. interleaved), color interpretation (RGB/RGBA/palette/multispectral), colormaps in `fras_aux_*`, rotated/skewed geotransforms (`HAS_XFORM`), vertical CRSs, and dataset-to-`fras_*` discovery for renamed, Feature-Dataset, Unicode, or case-varying names. |
+| Raster Attribute Tables (RAT / VAT) | VAT table naming in `GDB_SystemCatalog`, `OID`/`VALUE`/`COUNT` + user fields, and linkage from `fras_aux_*` (`HAS_TABLE`). |
+| Additional raster models | Mosaic datasets (`AMD_*` tables, footprints, boundaries, seamlines, overviews, dynamic functions), rasters as attributes on feature classes (`raster_type` `0 = EXTERNAL` and `2 = INLINE` `varuint`-prefixed payloads), and legacy raster catalogs. |
+| Container, indexes and write-path invariants | Binary formats of `.gdbindexes`, `.atx` attribute B-trees, and `.spx` spatial indexes; `.freelist` / deleted-row holes, `timestamps`, `.lock` files, compressed FGDBs (`.cdf` / `.gdb.zip`), `MAX_FILE_SIZE_256TB` (>1 TB / 6-byte `.gdbtablx` offsets), ArcGIS v9 vs. v10+ catalog schemas, and minimum system-table/index obligations for ArcGIS to accept newly written rasters. |
 
 
 References
@@ -197,3 +225,14 @@ https://blogs.esri.com/esri/arcgis/2010/03/15/the-simplified-geodatabase-schema-
 http://edndoc.esri.com/arcsde/9.2/concepts/rasters/dbschema/dbschema_diagram.htm
 http://help.arcgis.com/EN/ArcGISDesktop/10.0/Help/index.html#//009t0000002z000000
 https://github.com/rouault/dump_gdbtable/wiki/FGDB-Spec
+
+Additional spec clues and open-source implementations:
+- ArcGIS Pro - How raster data is stored and managed: https://doc.esri.com/en/arcgis-pro/latest/help/data/imagery/how-raster-data-is-stored-and-managed-pro-.html
+- ArcRasterRescue (C++ FGDB raster extractor by Richard Barnes): https://github.com/r-barnes/ArcRasterRescue
+- GDAL OpenFileGDB raster driver docs: https://gdal.org/drivers/raster/openfilegdb.html
+- GDAL OpenFileGDB vector driver docs: https://gdal.org/drivers/vector/openfilegdb.html
+- GDAL OpenFileGDB driver source: https://github.com/OSGeo/gdal/tree/master/ogr/ogrsf_frmts/openfilegdb
+
+AI Usage
+===========
+The commits by Peter Von der Porten (@p-vdp) in Dec. 2026 were produced using the assistance of an LLM AI (Google Gemini) and were reviewed. The added Pixi dev environment gate helps with reproducibility and catching regressions for robots and humans alike.
