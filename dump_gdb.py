@@ -218,7 +218,7 @@ fx = open(filenamex, 'rb')
 fx.seek(8, 0)
 nfeaturesx = read_int32(fx)
 
-binfile = open("C:\\temp\\binfile.bin", "wb")
+binfile = open("/tmp/binfile.bin", "wb")
 
 print ('--------HEADER--------')
 print('nfeaturesx = %d' % nfeaturesx)
