@@ -138,10 +138,45 @@ Fields:
     Some identifier for the SRID code. It is *not* EPSG
 
 
-a00000009.gdbtable
+a00000009.gdbtable - Raster Dataset / Footprint Table
 -------------------
-Raster Geometry?
-Appears to store info on the geometry of the raster (bounding box, Area, 'Length'?)
+Named `<name>` in `GDB_SystemCatalog`; a polygon feature table (`layer_geom_type = 4`, indexed by `a00000009.spx`) linking the raster footprint to `a0000000a.gdbtable` (`fras_ras_<name>`).
+
+Fields:
+
+- `OID`
+    Primary key (`objectid`).
+- `RASTER`
+    Raster field (`type = 9`). Its field definition stores the CRS WKT and spatial domain (see byte layout below); for managed rasters (`raster_type = 1`), the row payload is a 4-byte `int32` `raster_id` (`1`, matching `FID = 1` in `a0000000a.gdbtable`).
+- `FOOTPRINT`
+    Polygon geometry (`type = 7`, 5-vertex closed rectangle) for the raster's outer bounding box. In `all_ones.gdb` this spans outer pixel edges (`[-0.5, 4.5] × [-4.5, 0.5]`, `5 × 5`), whereas `empty_raster.gdb` stores a placeholder square spanning `5%`–`95%` of the 53-bit XY integer domain.
+- `FOOTPRINT_Length`
+    Perimeter of the `FOOTPRINT` polygon (`2 * (width + height)`).
+- `FOOTPRINT_Area`
+    Area of the `FOOTPRINT` polygon (`width * height`).
+
+#### `RASTER` field definition byte layout (`type = 9`)
+
+| Field               | Size          | Encoding                      | Value / Meaning                                            |
+| ------------------- | ------------- | ----------------------------- | ---------------------------------------------------------- |
+| Field name          | `1 + 2*N`     | `uint8` char count + UTF-16LE | `"RASTER"` (`N = 6`)                                       |
+| Field alias         | `1 + 2*M`     | `uint8` char count + UTF-16LE | `""` (`M = 0`)                                             |
+| `type`              | `1`           | `uint8`                       | `9` (raster)                                               |
+| `width`             | `1`           | `uint8`                       | `0`                                                        |
+| `flag`              | `1`           | `uint8`                       | `5` (bit 0 = nullable) (1)                                 |
+| `raster_column`     | `1 + 2*K`     | `uint8` char count + UTF-16LE | `"Raster Column"` (`K = 13`)                               |
+| `crs_wkt_len`       | `2`           | `uint16` LE                   | Length of `crs_wkt` in **bytes** (not characters)          |
+| `crs_wkt`           | `crs_wkt_len` | UTF-16LE                      | CRS WKT (`crs_wkt_len // 2` code units, no BOM/NUL)        |
+| `magic3`            | `1`           | `uint8`                       | Domain/tolerance flag (`1` = XY, `7` = XY+M+Z) (2)         |
+| Domain & tolerances | `32` / `80`   | `float64` LE                  | Spatial origins, scales, tolerances (`4`/`10` doubles) (2) |
+| `raster_type`       | `1`           | `uint8`                       | `1` (`MANAGED`) in both test GDBs (3)                      |
+
+In `empty_raster.gdb`, `crs_wkt_len = 834` bytes (`417` chars) storing `PROJCS["British_National_Grid",...]` (`magic3 = 7`). In `all_ones.gdb`, `crs_wkt_len = 76` bytes (`38` chars) storing `{B286C06B-0879-11D2-AACA-00C04FA33C20}` (ESRI's `UnknownCoordinateSystem` GUID, `magic3 = 1`).
+
+Fixture caveats:
+- (1) `flag`: bit 0 = nullable per `dump_gdb.py` (consistent with row 1's null bitmap); non-nullable (`flag & 1 == 0`) and bit 2 (`4`) are not verified by a fixture here.
+- (2) `magic3` / domain & tolerances: only `1` (`4` doubles / `32` B, XY) and `7` (`10` doubles / `80` B, XY+M+Z) are observed in the fixtures; `0` (`0` B) and `5` (`7` doubles / `56` B, XY+Z) are from `dump_gdb.py`.
+- (3) `raster_type`: per GDAL `OpenFileGDB` (`ogr/ogrsf_frmts/openfilegdb/filegdbtable.cpp`, `FileGDBRasterField::Type`), `0` = `EXTERNAL`, `1` = `MANAGED` (4-byte `int32` `raster_id` row payload), `2` = `INLINE` (`0` and `2` use a `varuint`-prefixed row payload); only `1` is observed in these fixtures.
 
 
 References

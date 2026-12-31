@@ -32,10 +32,12 @@
 # not production ready, not all cases handled, etc...
 
 import io
+import math
 import os
 import struct
 import sys
 import tempfile
+from typing import NamedTuple
 
 
 class FieldDesc:
@@ -111,6 +113,7 @@ def read_bbox(f):
     vi = read_varuint(f)
     maxy = miny + vi / xyscale
     print(f"maxy = {maxy:.15f}")
+    return (minx, miny, maxx, maxy)
 
 
 def read_tab_nbpoints(f, nb_geoms, nb_total_points):
@@ -292,6 +295,66 @@ def format_system_catalog(
     return "\n".join(lines)
 
 
+UNKNOWN_CRS_GUID = "{B286C06B-0879-11D2-AACA-00C04FA33C20}"
+RASTER_TYPES = {0: "EXTERNAL", 1: "MANAGED", 2: "INLINE"}
+
+
+class RasterField(NamedTuple):
+    width: int
+    crs_wkt_len_bytes: int
+    crs_wkt: str
+    raster_type: int
+
+
+def format_raster_footprint(
+    rows: list[dict],
+    raster_field: RasterField | None,
+    domain: tuple[float, float, float] | None,
+) -> str:
+    """Format verified footprint metadata for a raster dataset table."""
+    lines: list[str] = []
+    if raster_field is not None:
+        lines.extend(
+            (
+                f"raster_width = {raster_field.width:d}",
+                f"crs_wkt_len_bytes = {raster_field.crs_wkt_len_bytes:d}",
+                f"crs_wkt_chars = {raster_field.crs_wkt_len_bytes // 2:d}",
+                f"crs_wkt = {raster_field.crs_wkt}",
+                f"unknown_crs = {raster_field.crs_wkt == UNKNOWN_CRS_GUID:d}",
+                f"raster_type = {raster_field.raster_type:d} ({RASTER_TYPES.get(raster_field.raster_type, 'unknown')})",
+            )
+        )
+    for row in rows:
+        lines.extend((f"FID = {row['fid']:d}", f"raster_id = {row['raster_id']:d}"))
+        if (bbox := row.get("bbox")) is not None:
+            minx, miny, maxx, maxy = bbox
+            w, h = maxx - minx, maxy - miny
+            lines.extend((f"bbox_width = {w:f}", f"bbox_height = {h:f}"))
+            if (length := row.get("FOOTPRINT_Length")) is not None:
+                lines.append(
+                    f"length_matches_perimeter = {math.isclose(length, 2 * (w + h), rel_tol=1e-9):d}"
+                )
+            if (area := row.get("FOOTPRINT_Area")) is not None:
+                lines.append(
+                    f"area_matches_bbox = {math.isclose(area, w * h, rel_tol=1e-9):d}"
+                )
+            if domain is not None:
+                xorig_d, yorig_d, xyscale_d = domain
+                p05, p95 = 0.05 * (2**53) / xyscale_d, 0.95 * (2**53) / xyscale_d
+                expected = (
+                    xorig_d + p05,
+                    yorig_d + p05,
+                    xorig_d + p95,
+                    yorig_d + p95,
+                )
+                is_placeholder = all(
+                    math.isclose(got, want, rel_tol=1e-9)
+                    for got, want in zip(bbox, expected, strict=True)
+                )
+                lines.append(f"empty_domain_placeholder = {is_placeholder:d}")
+    return "\n".join(lines)
+
+
 if len(sys.argv) != 2:
     print("Usage: dump_gdbtable.py some_file.gdbtable")
     sys.exit(1)
@@ -349,11 +412,14 @@ with (
     nfields += ord(f.read(1)) * 256
     print(f"nfields = {nfields:d}")
 
+    xorig = yorig = 0.0
     xyscale = None
 
     fields = []
     has_flags = False
     nullable_fields = 0
+    raster_field: RasterField | None = None
+    raster_rows = []
 
     print("\n------FIELD DEFINITIONS------")
     for i in range(nfields):
@@ -505,7 +571,7 @@ with (
 
         # raster
         elif type == 9:
-            f.read(1)
+            raster_width = ord(f.read(1))
             flag = ord(f.read(1))
             if (flag & 1) == 0:
                 fd.nullable = False
@@ -522,10 +588,8 @@ with (
             wkt_len = ord(f.read(1))
             wkt_len += ord(f.read(1)) * 256
 
-            wkt = ""
-            for j in range(wkt_len // 2):
-                wkt = wkt + chr(ord(f.read(1)))
-                f.read(1)
+            wkt_raw = f.read(wkt_len)
+            wkt = "".join(chr(wkt_raw[2 * j]) for j in range(wkt_len // 2))
             print(f"wkt = {wkt}")
 
             # f.read(82)
@@ -567,7 +631,14 @@ with (
                     raster_ztolerance = read_float64(f)
                     print(f"ztolerance = {raster_ztolerance:.15f}")
 
-            print(ord(f.read(1)))
+            raster_type = ord(f.read(1))
+            print(raster_type)
+            raster_field = RasterField(
+                width=raster_width,
+                crs_wkt_len_bytes=wkt_len,
+                crs_wkt=wkt_raw.decode("utf-16le"),
+                raster_type=raster_type,
+            )
 
         # UUID or XML
         elif type == 11 or type == 10 or type == 12:
@@ -642,6 +713,7 @@ with (
                 nremainingflags -= 8
             print(f"flags = {flags}")
 
+        row = {"fid": fid + 1}
         ifield_for_flag_test = 0
         for ifield in range(len(fields)):
             if has_flags and fields[ifield].nullable:
@@ -668,6 +740,8 @@ with (
             elif fields[ifield].type == 3:
                 val = read_float64(f)
                 print(f"Field: {fields[ifield].name} : {val:f}")
+                if fields[ifield].name in ("FOOTPRINT_Length", "FOOTPRINT_Area"):
+                    row[fields[ifield].name] = val
 
             elif fields[ifield].type == 4 or fields[ifield].type == 12:
                 length = read_varuint(f)
@@ -696,6 +770,7 @@ with (
                 # val = f.read(length)
                 val = ""
                 print(f'Field: {fields[ifield].name} : "{val}" (len={length:d})')
+                row["raster_id"] = length
 
             elif fields[ifield].type == 10 or fields[ifield].type == 11:
                 val = f.read(16)
@@ -933,7 +1008,7 @@ with (
                     nb_geoms = read_varuint(f)
                     print(f"nb_geoms: {nb_geoms:d}")
 
-                    read_bbox(f)
+                    row["bbox"] = read_bbox(f)
                     tab_nb_points = read_tab_nbpoints(f, nb_geoms, nb_total_points)
                     read_tab_xy(f, nb_geoms, tab_nb_points)
 
@@ -948,6 +1023,9 @@ with (
             else:
                 print(f"unhandled type : {fields[ifield].type:d}")
 
+        if "raster_id" in row:
+            raster_rows.append(row)
+
     gdb_dir = os.path.dirname(filename) or "."
     dir_entries = frozenset(os.listdir(gdb_dir))
     if CATALOG_TABLE in dir_entries and CATALOG_INDEX in dir_entries:
@@ -956,3 +1034,9 @@ with (
         print()
         print("------SYSTEM CATALOG------")
         print(format_system_catalog(catalog, os.path.basename(filename), on_disk))
+
+    if raster_rows or raster_field is not None:
+        domain = (xorig, yorig, xyscale) if xyscale is not None else None
+        print()
+        print("------RASTER FOOTPRINT------")
+        print(format_raster_footprint(raster_rows, raster_field, domain))
