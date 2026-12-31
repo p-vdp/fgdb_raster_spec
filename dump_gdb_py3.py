@@ -31,6 +31,7 @@
 # WARNING: proof-of-concept code of the https://github.com/rouault/dump_gdbtable/wiki/FGDB-Spec
 # not production ready, not all cases handled, etc...
 
+import io
 import os
 import struct
 import sys
@@ -43,14 +44,6 @@ class FieldDesc:
     type: int = 0
     nullable: bool = True
     width: int = 0
-
-
-def write_bytes_line(prefix, data, suffix=""):
-    sys.stdout.flush()
-    sys.stdout.buffer.write(
-        prefix.encode("utf-8") + data + suffix.encode("utf-8") + b"\n"
-    )
-    sys.stdout.buffer.flush()
 
 
 def read_int16(f):
@@ -303,6 +296,9 @@ if len(sys.argv) != 2:
     print("Usage: dump_gdbtable.py some_file.gdbtable")
     sys.exit(1)
 
+if isinstance(sys.stdout, io.TextIOWrapper):
+    sys.stdout.reconfigure(encoding="utf-8")
+
 filename = sys.argv[1]
 filenamex = filename[0:-1] + "x"
 with (
@@ -495,7 +491,9 @@ with (
             default_value_length = read_varuint(f)
             print(f"default_value_length = {default_value_length:d}")
             if (flag & 4) != 0 and default_value_length > 0:
-                write_bytes_line("default value: ", f.read(default_value_length))
+                print(
+                    f"default value: {f.read(default_value_length).decode('utf-8', errors='replace')}"
+                )
 
         # binary
         elif type == 8:
@@ -674,7 +672,9 @@ with (
             elif fields[ifield].type == 4 or fields[ifield].type == 12:
                 length = read_varuint(f)
                 val = f.read(length)
-                write_bytes_line(f'Field: {fields[ifield].name} : "', val, '"')
+                print(
+                    f'Field: {fields[ifield].name} : "{val.decode("utf-8", errors="replace")}"'
+                )
 
             elif fields[ifield].type == 5:
                 val = read_float64(f)
@@ -683,8 +683,8 @@ with (
             elif fields[ifield].type == 8:
                 length = read_varuint(f)
                 val = f.read(length)
-                write_bytes_line(
-                    f'Field: {fields[ifield].name} : "', val, f'" (len={length})'
+                print(
+                    f'Field: {fields[ifield].name} : "{val.hex(" ")}" (len={length:d})'
                 )
 
                 # Put binary stuff in a file
