@@ -39,6 +39,14 @@ class FieldDesc:
     pass
 
 
+def write_bytes_line(prefix, data, suffix=""):
+    sys.stdout.flush()
+    sys.stdout.buffer.write(
+        prefix.encode("utf-8") + data + suffix.encode("utf-8") + b"\n"
+    )
+    sys.stdout.buffer.flush()
+
+
 def read_int16(f):
     v = f.read(2)
     return struct.unpack("h", v)[0]
@@ -298,7 +306,7 @@ for i in range(nfields):
     print("nbcar = %d" % nbcar)
     name = ""
     for j in range(nbcar):
-        name = name + "%c" % f.read(1)
+        name = name + chr(ord(f.read(1)))
         f.read(1)
     print(f"name = {name}")
     fd.name = name
@@ -307,7 +315,7 @@ for i in range(nfields):
     print("nbcar_alias = %d" % nbcar)
     alias = ""
     for j in range(nbcar):
-        alias = alias + "%c" % f.read(1)
+        alias = alias + chr(ord(f.read(1)))
         f.read(1)
     print(f"alias = {alias}")
     fd.alias = alias
@@ -336,8 +344,8 @@ for i in range(nfields):
         wkt_len += ord(f.read(1)) * 256
 
         wkt = ""
-        for j in range(wkt_len / 2):
-            wkt = wkt + "%c" % f.read(1)
+        for j in range(wkt_len // 2):
+            wkt = wkt + chr(ord(f.read(1)))
             f.read(1)
         print(f"wkt = {wkt}")
 
@@ -391,16 +399,16 @@ for i in range(nfields):
         while True:
             read5 = f.read(5)
             if (
-                read5[0] != chr(0)
-                or (read5[1] != chr(1) and read5[1] != chr(2) and read5[1] != chr(3))
-                or read5[2] != chr(0)
-                or read5[3] != chr(0)
-                or read5[4] != chr(0)
+                read5[0] != 0
+                or read5[1] not in (1, 2, 3)
+                or read5[2] != 0
+                or read5[3] != 0
+                or read5[4] != 0
             ):
                 f.seek(-5, 1)
                 print(read_float64(f))
             else:
-                for i in range(ord(read5[1])):
+                for i in range(read5[1]):
                     print(read_float64(f))
                 break
 
@@ -416,7 +424,7 @@ for i in range(nfields):
         default_value_length = read_varuint(f)
         print("default_value_length = %d" % default_value_length)
         if (flag & 4) != 0 and default_value_length > 0:
-            print(f"default value: {f.read(default_value_length)}")
+            write_bytes_line("default value: ", f.read(default_value_length))
 
     # binary
     elif type == 8:
@@ -438,7 +446,7 @@ for i in range(nfields):
         print("nbcar = %d" % nbcar)
         raster_column = ""
         for j in range(nbcar):
-            raster_column = raster_column + "%c" % f.read(1)
+            raster_column = raster_column + chr(ord(f.read(1)))
             f.read(1)
         print(f"raster_column = {raster_column}")
 
@@ -446,8 +454,8 @@ for i in range(nfields):
         wkt_len += ord(f.read(1)) * 256
 
         wkt = ""
-        for j in range(wkt_len / 2):
-            wkt = wkt + "%c" % f.read(1)
+        for j in range(wkt_len // 2):
+            wkt = wkt + chr(ord(f.read(1)))
             f.read(1)
         print(f"wkt = {wkt}")
 
@@ -593,7 +601,7 @@ for fid in range(nfeaturesx):
         elif fields[ifield].type == 4 or fields[ifield].type == 12:
             length = read_varuint(f)
             val = f.read(length)
-            print(f'Field: {fields[ifield].name} : "{val}"')
+            write_bytes_line(f'Field: {fields[ifield].name} : "', val, '"')
 
         elif fields[ifield].type == 5:
             val = read_float64(f)
@@ -602,7 +610,9 @@ for fid in range(nfeaturesx):
         elif fields[ifield].type == 8:
             length = read_varuint(f)
             val = f.read(length)
-            print('Field: %s : "%s" (len=%d)' % (fields[ifield].name, val, length))
+            write_bytes_line(
+                f'Field: {fields[ifield].name} : "', val, f'" (len={length})'
+            )
 
             # Put binary stuff in a file
             binfile.write(val)
@@ -616,11 +626,7 @@ for fid in range(nfeaturesx):
 
         elif fields[ifield].type == 10 or fields[ifield].type == 11:
             val = f.read(16)
-            print(
-                'Field: {} : "{}"'.format(
-                    fields[ifield].name, "".join(x.encode("hex") for x in val)
-                )
-            )
+            print(f'Field: {fields[ifield].name} : "{val.hex()}"')
 
         elif fields[ifield].type == 7:
             geom_len = read_varuint(f)
