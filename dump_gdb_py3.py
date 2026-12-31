@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 ###############################################################################
 # $Id$
 #
@@ -35,29 +34,35 @@
 import struct
 import sys
 
+
 class FieldDesc:
     pass
 
+
 def read_int16(f):
     v = f.read(2)
-    return struct.unpack('h', v)[0]
+    return struct.unpack("h", v)[0]
+
 
 def read_int32(f):
     v = f.read(4)
-    return struct.unpack('i', v)[0]
+    return struct.unpack("i", v)[0]
+
 
 def read_float32(f):
     v = f.read(4)
-    return struct.unpack('f', v)[0]
+    return struct.unpack("f", v)[0]
+
 
 def read_float64(f):
     v = f.read(8)
-    return struct.unpack('d', v)[0]
+    return struct.unpack("d", v)[0]
+
 
 def read_varint(f):
 
     b = ord(f.read(1))
-    ret = (b & 0x3F)
+    ret = b & 0x3F
     sign = 1
     if (b & 0x40) != 0:
         sign = -1
@@ -73,6 +78,7 @@ def read_varint(f):
         shift = shift + 7
     return sign * ret
 
+
 def read_varuint(f):
     shift = 0
     ret = 0
@@ -84,19 +90,21 @@ def read_varuint(f):
         shift = shift + 7
     return ret
 
+
 def read_bbox(f):
     vi = read_varuint(f)
     minx = vi / xyscale + xorig
-    print(('minx = %.15f' % minx))
+    print(f"minx = {minx:.15f}")
     vi = read_varuint(f)
     miny = vi / xyscale + yorig
-    print(('miny = %.15f' % miny))
+    print(f"miny = {miny:.15f}")
     vi = read_varuint(f)
     maxx = minx + vi / xyscale
-    print(('maxx = %.15f' % maxx))
+    print(f"maxx = {maxx:.15f}")
     vi = read_varuint(f)
     maxy = miny + vi / xyscale
-    print(('maxy = %.15f' % maxy))
+    print(f"maxy = {maxy:.15f}")
+
 
 def read_tab_nbpoints(f, nb_geoms, nb_total_points):
     nb_acc = 0
@@ -104,40 +112,41 @@ def read_tab_nbpoints(f, nb_geoms, nb_total_points):
     for i_part in range(nb_geoms - 1):
         nb_points = read_varuint(f)
         nb_acc = nb_acc + nb_points
-        print(("nb_points[%d] = %d" % (i_part, nb_points)))
+        print("nb_points[%d] = %d" % (i_part, nb_points))
         tab_nb_points.append(nb_points)
     tab_nb_points.append(nb_total_points - nb_acc)
-    print(("nb_points[%d] = %d" % (nb_geoms - 1, nb_total_points - nb_acc)))
+    print("nb_points[%d] = %d" % (nb_geoms - 1, nb_total_points - nb_acc))
     return tab_nb_points
+
 
 def read_tab_xy(f, nb_geoms, tab_nb_points):
     dx_int = dy_int = 0
     for i_part in range(nb_geoms):
         nb_points = tab_nb_points[i_part]
         for i_point in range(nb_points):
-
             vi = read_varint(f)
             dx_int = dx_int + vi
             x = dx_int / xyscale + xorig
-            dy_int = dy_int + read_varint(f) 
+            dy_int = dy_int + read_varint(f)
             y = dy_int / xyscale + yorig
             if i_point < 10 or i_point > nb_points - 10:
-                print(("[%d] %.15f %.15f" % (i_point+1, x, y)))
+                print("[%d] %.15f %.15f" % (i_point + 1, x, y))
 
-        print('')
+        print()
+
 
 def read_tab_z(f, nb_geoms, tab_nb_points):
     dz_int = 0
     for i_part in range(nb_geoms):
         nb_points = tab_nb_points[i_part]
         for i_point in range(nb_points):
-
-            dz_int = dz_int + read_varint(f) 
+            dz_int = dz_int + read_varint(f)
             z = dz_int / zscale + zorig
             if i_point < 10 or i_point > nb_points - 10:
-                print(("[%d] z=%.15f" % (i_point+1,  z)))
+                print("[%d] z=%.15f" % (i_point + 1, z))
 
-        print('')
+        print()
+
 
 def read_tab_m(f, nb_geoms, tab_nb_points):
 
@@ -149,48 +158,49 @@ def read_tab_m(f, nb_geoms, tab_nb_points):
     for i_part in range(nb_geoms):
         nb_points = tab_nb_points[i_part]
         for i_point in range(nb_points):
-
             if i_point == 0 and i_part == 0:
                 vi = read_varint(f)
                 m0 = vi / mscale + morig
                 dm_int = 0
-                print(("[%d] m=%.15f" % (i_point+1, m0)))
+                print("[%d] m=%.15f" % (i_point + 1, m0))
             else:
-                dm_int = dm_int + read_varint(f) 
+                dm_int = dm_int + read_varint(f)
                 m = m0 + dm_int / mscale
-                print(("[%d] m=%.15f" % (i_point+1,  m)))
+                print("[%d] m=%.15f" % (i_point + 1, m))
 
-        print('')
+        print()
+
 
 def field_type_to_str(type):
     if type == 0:
-        return 'int16'
+        return "int16"
     if type == 1:
-        return 'int32'
+        return "int32"
     if type == 2:
-        return 'float32'
+        return "float32"
     if type == 3:
-        return 'float64'
+        return "float64"
     if type == 4:
-        return 'string'
+        return "string"
     if type == 5:
-        return 'datetime'
+        return "datetime"
     if type == 6:
-        return 'objectid'
+        return "objectid"
     if type == 7:
-        return 'geometry'
+        return "geometry"
     if type == 8:
-        return 'binary'
+        return "binary"
     if type == 9:
-        return 'raster'
+        return "raster"
     if type == 10:
-        return 'UUID'
+        return "UUID"
     if type == 11:
-        return 'UUID'
+        return "UUID"
     if type == 12:
-        return 'XML'
-    return 'unknown'
-    
+        return "XML"
+    return "unknown"
+
+
 def multipatch_part_type_to_str(type):
     if type == 0:
         return "triangle strip"
@@ -208,60 +218,61 @@ def multipatch_part_type_to_str(type):
         return "triangles"
     return "unknown"
 
+
 if len(sys.argv) != 2:
-    print('Usage: dump_gdbtable.py some_file.gdbtable')
+    print("Usage: dump_gdbtable.py some_file.gdbtable")
     sys.exit(1)
 
 filename = sys.argv[1]
-filenamex = filename[0:-1] + 'x'
-fx = open(filenamex, 'rb')
+filenamex = filename[0:-1] + "x"
+fx = open(filenamex, "rb")
 fx.seek(8, 0)
 nfeaturesx = read_int32(fx)
 
 binfile = open("C:\\temp\\binfile.bin", "wb")
 
-print ('--------HEADER--------')
-print(('nfeaturesx = %d' % nfeaturesx))
+print("--------HEADER--------")
+print("nfeaturesx = %d" % nfeaturesx)
 
 size_tablx_offsets = read_int32(fx)
-print(('size_tablx_offsets = %d' % size_tablx_offsets))
+print("size_tablx_offsets = %d" % size_tablx_offsets)
 
-f = open(filename, 'rb')
+f = open(filename, "rb")
 f.seek(4, 0)
 nfeatures = read_int32(f)
-print(('nfeatures = %d' % nfeatures))
+print("nfeatures = %d" % nfeatures)
 
 
 f.seek(32, 0)
 header_offset = read_int32(f)
-print(('header_offset = %d' % header_offset))
+print("header_offset = %d" % header_offset)
 
 f.seek(header_offset, 0)
 header_length = read_int32(f)
-print(('header_length = %d' % header_length))
+print("header_length = %d" % header_length)
 
 f.read(4)
 
 layer_geom_type = ord(f.read(1))
-print(('layer_geom_type = %d' % layer_geom_type))
+print("layer_geom_type = %d" % layer_geom_type)
 if layer_geom_type == 0:
-    print('no geometry (raster?)')
+    print("no geometry (raster?)")
 if layer_geom_type == 1:
-    print('point')
+    print("point")
 if layer_geom_type == 2:
-    print('multipoint')
+    print("multipoint")
 if layer_geom_type == 3:
-    print('polyline')
+    print("polyline")
 if layer_geom_type == 4:
-    print('polygon')
+    print("polygon")
 if layer_geom_type == 9:
-    print('multipatch')
+    print("multipatch")
 
 # skip 3 bytes
 f.seek(3, 1)
 nfields = ord(f.read(1))
 nfields += ord(f.read(1)) * 256
-print(('nfields = %d' % nfields))
+print("nfields = %d" % nfields)
 
 xyscale = None
 
@@ -269,71 +280,70 @@ fields = []
 has_flags = False
 nullable_fields = 0
 
-print('\n------FIELD DEFINITIONS------')
+print("\n------FIELD DEFINITIONS------")
 for i in range(nfields):
-    
     fd = FieldDesc()
-    #print(f.tell())
-    
-    print(('\nField {0}:'.format(i+1)))
-    nbcar =  ord(f.read(1))
-    
+    # print(f.tell())
+
+    print(f"\nField {i + 1}:")
+    nbcar = ord(f.read(1))
+
     if False:
         # obsolete logic since we have discovered default values
         # PreNIS.gdb/a00000009.gdbtable has 0's after some fields !
         while nbcar == 0:
-            print('skipping zero byte')
-            nbcar =  ord(f.read(1))
-    
-    print(('nbcar = %d' % nbcar))
-    name = ''
+            print("skipping zero byte")
+            nbcar = ord(f.read(1))
+
+    print("nbcar = %d" % nbcar)
+    name = ""
     for j in range(nbcar):
-        name = name + '%c' % f.read(1)
+        name = name + "%c" % f.read(1)
         f.read(1)
-    print(('name = %s' % name))
+    print(f"name = {name}")
     fd.name = name
-    
+
     nbcar = ord(f.read(1))
-    print(('nbcar_alias = %d' % nbcar))
-    alias = ''
+    print("nbcar_alias = %d" % nbcar)
+    alias = ""
     for j in range(nbcar):
-        alias = alias + '%c' % f.read(1)
+        alias = alias + "%c" % f.read(1)
         f.read(1)
-    print(('alias = %s' % alias))
+    print(f"alias = {alias}")
     fd.alias = alias
-    
+
     type = ord(f.read(1))
     fd.type = type
     fd.nullable = True
 
-    print(('type = %d (%s)' % (type, field_type_to_str(type))))
+    print("type = %d (%s)" % (type, field_type_to_str(type)))
     # objectid
     if type == 6:
-        print(('magic1 = %d' % ord(f.read(1))))
-        print(('magic2 = %d' % ord(f.read(1))))
+        print("magic1 = %d" % ord(f.read(1)))
+        print("magic2 = %d" % ord(f.read(1)))
         fd.nullable = False
 
     # shape
     elif type == 7:
-        magic1 = ord(f.read(1)) # 0
-        flag = ord(f.read(1)) # 6 or 7
+        magic1 = ord(f.read(1))  # 0
+        flag = ord(f.read(1))  # 6 or 7
         if (flag & 1) == 0:
             fd.nullable = False
-        
-        print(('magic1 = %d' % magic1))
-        print(('flag = %d' % flag))
+
+        print("magic1 = %d" % magic1)
+        print("flag = %d" % flag)
         wkt_len = ord(f.read(1))
         wkt_len += ord(f.read(1)) * 256
-        
-        wkt = ''
+
+        wkt = ""
         for j in range(wkt_len / 2):
-            wkt = wkt + '%c' % f.read(1)
+            wkt = wkt + "%c" % f.read(1)
             f.read(1)
-        print(('wkt = %s' % wkt))
-        
+        print(f"wkt = {wkt}")
+
         magic3 = ord(f.read(1))
-        print(('magic3 = %d' % magic3))
-        
+        print("magic3 = %d" % magic3)
+
         has_m = False
         has_z = False
         if magic3 == 5:
@@ -343,64 +353,70 @@ for i in range(nfields):
             has_z = True
 
         xorig = read_float64(f)
-        print(('xorigin = %.15f' % xorig))
+        print(f"xorigin = {xorig:.15f}")
         yorig = read_float64(f)
-        print(('yorigin = %.15f' % yorig))
+        print(f"yorigin = {yorig:.15f}")
         xyscale = read_float64(f)
-        print(('xyscale = %.15f' % xyscale))
+        print(f"xyscale = {xyscale:.15f}")
         if has_m:
             morig = read_float64(f)
-            print(('morigin = %.15f' % morig))
+            print(f"morigin = {morig:.15f}")
             mscale = read_float64(f)
-            print(('mscale = %.15f' % mscale))
+            print(f"mscale = {mscale:.15f}")
         if has_z:
             zorig = read_float64(f)
-            print(('zorigin = %.15f' % zorig))
+            print(f"zorigin = {zorig:.15f}")
             zscale = read_float64(f)
-            print(('zscale = %.15f' % zscale))
+            print(f"zscale = {zscale:.15f}")
         xytolerance = read_float64(f)
-        print(('xytolerance = %.15f' % xytolerance))
+        print(f"xytolerance = {xytolerance:.15f}")
         if has_m:
             mtolerance = read_float64(f)
-            print(('mtolerance = %.15f' % mtolerance))
+            print(f"mtolerance = {mtolerance:.15f}")
         if has_z:
             ztolerance = read_float64(f)
-            print(('ztolerance = %.15f' % ztolerance))
+            print(f"ztolerance = {ztolerance:.15f}")
 
         xmin = read_float64(f)
-        print(('xmin = %.15f' % xmin))
+        print(f"xmin = {xmin:.15f}")
         ymin = read_float64(f)
-        print(('ymin = %.15f' % ymin))
+        print(f"ymin = {ymin:.15f}")
         xmax = read_float64(f)
-        print(('xmax = %.15f' % xmax))
+        print(f"xmax = {xmax:.15f}")
         ymax = read_float64(f)
-        print(('ymax = %.15f' % ymax))
-        
+        print(f"ymax = {ymax:.15f}")
+
         cur_pos = f.tell()
-        print(('cur_pos = %d' % cur_pos))
+        print("cur_pos = %d" % cur_pos)
         while True:
             read5 = f.read(5)
-            if read5[0] != chr(0) or (read5[1] != chr(1) and read5[1] != chr(2) and read5[1] != chr(3)) or read5[2] != chr(0) or read5[3] != chr(0) or read5[4] != chr(0):
-                f.seek(-5,1)
-                print((read_float64(f)))
+            if (
+                read5[0] != chr(0)
+                or (read5[1] != chr(1) and read5[1] != chr(2) and read5[1] != chr(3))
+                or read5[2] != chr(0)
+                or read5[3] != chr(0)
+                or read5[4] != chr(0)
+            ):
+                f.seek(-5, 1)
+                print(read_float64(f))
             else:
                 for i in range(ord(read5[1])):
-                    print((read_float64(f)))
+                    print(read_float64(f))
                 break
 
     # string
     elif type == 4:
         width = read_int32(f)
         fd.width = width
-        print(('width = %d' % width))
+        print("width = %d" % width)
         flag = ord(f.read(1))
         if (flag & 1) == 0:
             fd.nullable = False
-        print(('flag = %d' % flag))
+        print("flag = %d" % flag)
         default_value_length = read_varuint(f)
-        print(('default_value_length = %d' % default_value_length))
+        print("default_value_length = %d" % default_value_length)
         if (flag & 4) != 0 and default_value_length > 0:
-            print(('default value: %s' % f.read(default_value_length)))
+            print(f"default value: {f.read(default_value_length)}")
 
     # binary
     elif type == 8:
@@ -408,7 +424,7 @@ for i in range(nfields):
         flag = ord(f.read(1))
         if (flag & 1) == 0:
             fd.nullable = False
-        print(('flag = %d' % flag))
+        print("flag = %d" % flag)
 
     # raster
     elif type == 9:
@@ -416,30 +432,30 @@ for i in range(nfields):
         flag = ord(f.read(1))
         if (flag & 1) == 0:
             fd.nullable = False
-        print(('flag = %d' % flag))
-        
+        print("flag = %d" % flag)
+
         nbcar = ord(f.read(1))
-        print(('nbcar = %d' % nbcar))
-        raster_column = ''
+        print("nbcar = %d" % nbcar)
+        raster_column = ""
         for j in range(nbcar):
-            raster_column = raster_column + '%c' % f.read(1)
+            raster_column = raster_column + "%c" % f.read(1)
             f.read(1)
-        print(('raster_column = %s' % raster_column))
+        print(f"raster_column = {raster_column}")
 
         wkt_len = ord(f.read(1))
         wkt_len += ord(f.read(1)) * 256
-        
-        wkt = ''
+
+        wkt = ""
         for j in range(wkt_len / 2):
-            wkt = wkt + '%c' % f.read(1)
+            wkt = wkt + "%c" % f.read(1)
             f.read(1)
-        print(('wkt = %s' % wkt))
-        
-        #f.read(82)
-        
+        print(f"wkt = {wkt}")
+
+        # f.read(82)
+
         magic3 = ord(f.read(1))
-        print(('magic3 = %d' % magic3))
-        
+        print("magic3 = %d" % magic3)
+
         if magic3 > 0:
             raster_has_m = False
             raster_has_z = False
@@ -450,79 +466,81 @@ for i in range(nfields):
                 raster_has_z = True
 
             raster_xorig = read_float64(f)
-            print(('xorigin = %.15f' % raster_xorig))
+            print(f"xorigin = {raster_xorig:.15f}")
             raster_yorig = read_float64(f)
-            print(('yorigin = %.15f' % raster_yorig))
+            print(f"yorigin = {raster_yorig:.15f}")
             raster_xyscale = read_float64(f)
-            print(('xyscale = %.15f' % raster_xyscale))
+            print(f"xyscale = {raster_xyscale:.15f}")
             if raster_has_m:
                 raster_morig = read_float64(f)
-                print(('morigin = %.15f' % raster_morig))
+                print(f"morigin = {raster_morig:.15f}")
                 raster_mscale = read_float64(f)
-                print(('mscale = %.15f' % raster_mscale))
+                print(f"mscale = {raster_mscale:.15f}")
             if raster_has_z:
                 raster_zorig = read_float64(f)
-                print(('zorigin = %.15f' % raster_zorig))
+                print(f"zorigin = {raster_zorig:.15f}")
                 raster_zscale = read_float64(f)
-                print(('zscale = %.15f' % raster_zscale))
+                print(f"zscale = {raster_zscale:.15f}")
             raster_xytolerance = read_float64(f)
-            print(('xytolerance = %.15f' % raster_xytolerance))
+            print(f"xytolerance = {raster_xytolerance:.15f}")
             if raster_has_m:
                 raster_mtolerance = read_float64(f)
-                print(('mtolerance = %.15f' % raster_mtolerance))
+                print(f"mtolerance = {raster_mtolerance:.15f}")
             if raster_has_z:
                 raster_ztolerance = read_float64(f)
-                print(('ztolerance = %.15f' % raster_ztolerance))
+                print(f"ztolerance = {raster_ztolerance:.15f}")
 
-        print((ord(f.read(1))))
-        
+        print(ord(f.read(1)))
 
     # UUID or XML
     elif type == 11 or type == 10 or type == 12:
         width = ord(f.read(1))
-        print(('width = %d' % width))
+        print("width = %d" % width)
         flag = ord(f.read(1))
         if (flag & 1) == 0:
             fd.nullable = False
-        print(('flag = %d' % flag))
+        print("flag = %d" % flag)
 
     else:
         width = ord(f.read(1))
-        print(('width = %d' % width))
+        print("width = %d" % width)
         flag = ord(f.read(1))
         if (flag & 1) == 0:
             fd.nullable = False
-        print(('flag = %d' % flag))
+        print("flag = %d" % flag)
         default_value_length = ord(f.read(1))
-        print(('default_value_length = %d' % default_value_length))
+        print("default_value_length = %d" % default_value_length)
         if (flag & 4) != 0:
             if type == 0 and default_value_length == 2:
-                print(('default_value = %d' % read_int16(f)))
+                print("default_value = %d" % read_int16(f))
             elif type == 1 and default_value_length == 4:
-                print(('default_value = %d' % read_int32(f)))
+                print("default_value = %d" % read_int32(f))
             elif type == 2 and default_value_length == 4:
-                print(('default_value = %f' % read_float32(f)))
-            elif type == 3 and default_value_length == 8:
-                print(('default_value = %f' % read_float64(f)))
-            elif type == 5 and default_value_length == 8:
-                print(('default_value = %f' % read_float64(f)))
+                print(f"default_value = {read_float32(f):f}")
+            elif (
+                type == 3
+                and default_value_length == 8
+                or type == 5
+                and default_value_length == 8
+            ):
+                print(f"default_value = {read_float64(f):f}")
             else:
                 f.read(default_value_length)
-    
+
     if fd.nullable:
         has_flags = True
         nullable_fields = nullable_fields + 1
-    print(('nullable = %d ' % fd.nullable))
-    
+    print("nullable = %d " % fd.nullable)
+
     if type != 6:
         fields.append(fd)
 
-print('')
+print()
 
-print ('------ROWS (FEATURES)------')
+print("------ROWS (FEATURES)------")
 for fid in range(nfeaturesx):
-#for fid in [29863]:
-#for fid in [31590]:
+    # for fid in [29863]:
+    # for fid in [31590]:
 
     fx.seek(16 + fid * size_tablx_offsets, 0)
     feature_offset = read_int32(fx)
@@ -530,14 +548,14 @@ for fid in range(nfeaturesx):
     if feature_offset == 0:
         continue
 
-    print('')
-    print(('FID = %d' % (fid + 1)))
-    print(('feature_offset = %d' % feature_offset))
+    print()
+    print("FID = %d" % (fid + 1))
+    print("feature_offset = %d" % feature_offset)
 
     f.seek(feature_offset, 0)
 
     blob_len = read_int32(f)
-    print(('blob_len = %d' % blob_len))
+    print("blob_len = %d" % blob_len)
 
     if has_flags:
         flags = []
@@ -545,134 +563,134 @@ for fid in range(nfeaturesx):
         while nremainingflags > 0:
             flags.append(ord(f.read(1)))
             nremainingflags -= 8
-        print(('flags = %s' % flags))
+        print(f"flags = {flags}")
 
     ifield_for_flag_test = 0
     for ifield in range(len(fields)):
-
-        if has_flags:
-            if fields[ifield].nullable:
-                test = (flags[ifield_for_flag_test >> 3] & (1 << (ifield_for_flag_test % 8)))
-                ifield_for_flag_test = ifield_for_flag_test + 1
-                if test != 0:
-                    print(('Field: %s : NULL' % fields[ifield].name))
-                    continue
+        if has_flags and fields[ifield].nullable:
+            test = flags[ifield_for_flag_test >> 3] & (1 << (ifield_for_flag_test % 8))
+            ifield_for_flag_test = ifield_for_flag_test + 1
+            if test != 0:
+                print(f"Field: {fields[ifield].name} : NULL")
+                continue
 
         if fields[ifield].type == 0:
             val = read_int16(f)
-            print(('Field: %s : %d' % (fields[ifield].name, val)))
+            print("Field: %s : %d" % (fields[ifield].name, val))
 
         elif fields[ifield].type == 1:
             val = read_int32(f)
-            print(('Field: %s : %d' % (fields[ifield].name, val)))
+            print("Field: %s : %d" % (fields[ifield].name, val))
 
         elif fields[ifield].type == 2:
             val = read_float32(f)
-            print(('Field: %s : %f' % (fields[ifield].name, val)))
+            print(f"Field: {fields[ifield].name} : {val:f}")
 
         elif fields[ifield].type == 3:
             val = read_float64(f)
-            print(('Field: %s : %f' % (fields[ifield].name, val)))
+            print(f"Field: {fields[ifield].name} : {val:f}")
 
         elif fields[ifield].type == 4 or fields[ifield].type == 12:
             length = read_varuint(f)
             val = f.read(length)
-            print(('Field: %s : "%s"' % (fields[ifield].name, val)))
+            print(f'Field: {fields[ifield].name} : "{val}"')
 
         elif fields[ifield].type == 5:
             val = read_float64(f)
-            print(('Field: %s : %f days since 1899/12/30' % (fields[ifield].name, val)))
+            print(f"Field: {fields[ifield].name} : {val:f} days since 1899/12/30")
 
         elif fields[ifield].type == 8:
             length = read_varuint(f)
             val = f.read(length)
-            print(('Field: %s : "%s" (len=%d)' % (fields[ifield].name, val, length)))
-            
+            print('Field: %s : "%s" (len=%d)' % (fields[ifield].name, val, length))
+
             # Put binary stuff in a file
             binfile.write(val)
 
         elif fields[ifield].type == 9:
             length = read_int32(f)
-            #length = read_varuint(f)
-            #val = f.read(length)
-            val = ''
-            print(('Field: %s : "%s" (len=%d)' % (fields[ifield].name, val, length)))
+            # length = read_varuint(f)
+            # val = f.read(length)
+            val = ""
+            print('Field: %s : "%s" (len=%d)' % (fields[ifield].name, val, length))
 
         elif fields[ifield].type == 10 or fields[ifield].type == 11:
             val = f.read(16)
-            print(('Field: %s : "%s"' % (fields[ifield].name, ''.join(x.encode('hex') for x in val))))
+            print(
+                'Field: {} : "{}"'.format(
+                    fields[ifield].name, "".join(x.encode("hex") for x in val)
+                )
+            )
 
         elif fields[ifield].type == 7:
             geom_len = read_varuint(f)
-            print(('geom_len = %d' % geom_len))
+            print("geom_len = %d" % geom_len)
 
             saved_offset = f.tell()
 
             geom_type = read_varuint(f)
-            print(('geom_type = %d --> %d' % (geom_type, geom_type & 0xff)))
+            print("geom_type = %d --> %d" % (geom_type, geom_type & 0xFF))
             if geom_type == 1:
-                print('point')
+                print("point")
             elif geom_type == 9:
-                print('pointz')
+                print("pointz")
             elif geom_type == 8:
-                print('multipoint')
+                print("multipoint")
             elif geom_type == 18:
-                print('multipoint zm')
+                print("multipoint zm")
             elif geom_type == 20:
-                print('multipoint z')
+                print("multipoint z")
             elif geom_type == 3:
-                print('polyline')
+                print("polyline")
             elif geom_type == 10:
-                print('polyline z')
+                print("polyline z")
             elif geom_type == 13:
-                print('polyline zm')
+                print("polyline zm")
             elif geom_type == 23:
-                print('polyline m')
+                print("polyline m")
             elif geom_type == 5:
-                print('polygon')
+                print("polygon")
             elif geom_type == 19:
-                print('polygon z')
+                print("polygon z")
             # BikeInventory.gdb/a00000009.gdbtable, FID = 29864
-            elif geom_type & 0xff == 50:
-                print('generalpolyline');
+            elif geom_type & 0xFF == 50:
+                print("generalpolyline")
                 if (geom_type & 0x80000000) != 0:
-                    print(' has z')
+                    print(" has z")
                 if (geom_type & 0x40000000) != 0:
-                    print(' has m')
+                    print(" has m")
                 if (geom_type & 0x20000000) != 0:
-                    print(' has curves')
+                    print(" has curves")
             # http://frap.cdf.ca.gov/data/frapgisdata-sw-cdfadmin13_1_download.php
-            elif geom_type & 0xff == 51:
-                print('generalpolygon');
+            elif geom_type & 0xFF == 51:
+                print("generalpolygon")
                 if (geom_type & 0x80000000) != 0:
-                    print(' has z')
+                    print(" has z")
                 if (geom_type & 0x40000000) != 0:
-                    print(' has m')
+                    print(" has m")
                 if (geom_type & 0x20000000) != 0:
-                    print(' has curves')
+                    print(" has curves")
             # /home/even/FileGDB_API/samples/data/Shapes.gdb/a00000027.gdbtable
-            elif geom_type & 0xff == 54:
-                print('multipatch');
+            elif geom_type & 0xFF == 54:
+                print("multipatch")
                 if (geom_type & 0x80000000) != 0:
-                    print(' has z')
+                    print(" has z")
                 if (geom_type & 0x40000000) != 0:
-                    print(' has m')
+                    print(" has m")
             else:
-                print('unhandled geom_type')
+                print("unhandled geom_type")
 
-
-            if geom_type & 0xff == 50:
-
+            if geom_type & 0xFF == 50:
                 nb_total_points = read_varuint(f)
-                print(("nb_total_points: %d" % nb_total_points))
+                print("nb_total_points: %d" % nb_total_points)
 
                 nb_geoms = read_varuint(f)
-                print(('nb_geoms = %d' % nb_geoms))
+                print("nb_geoms = %d" % nb_geoms)
 
                 # TODO ? Conditionnally or unconditionnally present ?
                 if (geom_type & 0x20000000) != 0:
                     nb_curves = read_varuint(f)
-                    print(("nb_curves: %d" % nb_curves))
+                    print("nb_curves: %d" % nb_curves)
 
                 read_bbox(f)
                 tab_nb_points = read_tab_nbpoints(f, nb_geoms, nb_total_points)
@@ -685,55 +703,54 @@ for fid in range(nfeaturesx):
                     read_tab_m(f, nb_geoms, tab_nb_points)
 
                 if (geom_type & 0x20000000) != 0:
-                    print('curves:')
+                    print("curves:")
                     for i in range(nb_curves):
-                        print(('curve %d:' % i))
+                        print("curve %d:" % i)
                         start_index = read_varuint(f)
-                        curve_type =  read_varuint(f)
-                        print(('start_index = %d' % start_index))
-                        print(('curve_type = %d' % curve_type))
+                        curve_type = read_varuint(f)
+                        print("start_index = %d" % start_index)
+                        print("curve_type = %d" % curve_type)
                         if curve_type == 1:
-                            print(' --> circular arc')
-                            print(('d1 = %f' % read_float64(f)))
-                            print(('d2 = %f' % read_float64(f)))
-                            print(('bits = %d' % read_int32(f)))
+                            print(" --> circular arc")
+                            print(f"d1 = {read_float64(f):f}")
+                            print(f"d2 = {read_float64(f):f}")
+                            print("bits = %d" % read_int32(f))
                         elif curve_type == 2:
-                            print(' --> line arc')
-                            print('should not happen')
+                            print(" --> line arc")
+                            print("should not happen")
                         elif curve_type == 3:
-                            print(' --> spiral arc')
-                            print('undocumented')
+                            print(" --> spiral arc")
+                            print("undocumented")
                         elif curve_type == 4:
-                            print(' --> bezier arc')
-                            print(('p0.x = %f' % read_float64(f)))
-                            print(('p0.y = %f' % read_float64(f)))
-                            print(('p1.x = %f' % read_float64(f)))
-                            print(('p1.y = %f' % read_float64(f)))
+                            print(" --> bezier arc")
+                            print(f"p0.x = {read_float64(f):f}")
+                            print(f"p0.y = {read_float64(f):f}")
+                            print(f"p1.x = {read_float64(f):f}")
+                            print(f"p1.y = {read_float64(f):f}")
                         elif curve_type == 5:
-                            print(' --> elliptic arc')
-                            print(('p0.x = %f' % read_float64(f)))
-                            print(('p0.y = %f' % read_float64(f)))
-                            print(('p1.x = %f' % read_float64(f)))
-                            print(('p1.y = %f' % read_float64(f)))
-                            print(('rotation or fromv = %f' % read_float64(f)))
-                            print(('semimajor = %f' % read_float64(f)))
-                            print(('minormajorratio or deltav = %f' % read_float64(f)))
-                            print(('bits = %d' % read_int32(f)))
+                            print(" --> elliptic arc")
+                            print(f"p0.x = {read_float64(f):f}")
+                            print(f"p0.y = {read_float64(f):f}")
+                            print(f"p1.x = {read_float64(f):f}")
+                            print(f"p1.y = {read_float64(f):f}")
+                            print(f"rotation or fromv = {read_float64(f):f}")
+                            print(f"semimajor = {read_float64(f):f}")
+                            print(f"minormajorratio or deltav = {read_float64(f):f}")
+                            print("bits = %d" % read_int32(f))
                         else:
-                            print('unexpected value')
+                            print("unexpected value")
 
-            if geom_type & 0xff == 51:
-
+            if geom_type & 0xFF == 51:
                 nb_total_points = read_varuint(f)
-                print(("nb_total_points: %d" % nb_total_points))
+                print("nb_total_points: %d" % nb_total_points)
 
                 nb_geoms = read_varuint(f)
-                print(("nb_geoms: %d" % nb_geoms))
+                print("nb_geoms: %d" % nb_geoms)
 
                 # TODO ? Conditionnally or unconditionnally present ?
                 if (geom_type & 0x20000000) != 0:
                     nb_curves = read_varuint(f)
-                    print(("nb_curves: %d" % nb_curves))
+                    print("nb_curves: %d" % nb_curves)
 
                 read_bbox(f)
                 tab_nb_points = read_tab_nbpoints(f, nb_geoms, nb_total_points)
@@ -745,19 +762,18 @@ for fid in range(nfeaturesx):
                 if (geom_type & 0x40000000) != 0:
                     read_tab_m(f, nb_geoms, tab_nb_points)
 
-                #print("actual_length = %d vs %d" % (f.tell() - saved_offset, geom_len))
+                # print("actual_length = %d vs %d" % (f.tell() - saved_offset, geom_len))
 
-            if geom_type & 0xff == 54:
-
+            if geom_type & 0xFF == 54:
                 nb_total_points = read_varuint(f)
-                print(("nb_total_points: %d" % nb_total_points))
+                print("nb_total_points: %d" % nb_total_points)
 
                 # what's that ???
                 magic = read_varuint(f)
-                print(('magic = %d' % magic))
+                print("magic = %d" % magic)
 
                 nb_geoms = read_varuint(f)
-                print(("nb_geoms: %d" % nb_geoms))
+                print("nb_geoms: %d" % nb_geoms)
 
                 read_bbox(f)
                 tab_nb_points = read_tab_nbpoints(f, nb_geoms, nb_total_points)
@@ -767,8 +783,11 @@ for fid in range(nfeaturesx):
                     type = read_varuint(f)
                     # only keep lower 4 bits. See extended-shapefile-format.pdf
                     # page 8. Above bits are for priority, material index
-                    type = type & 0xf
-                    print(("type[%d] = %d (%s)" % (i_part, type, multipatch_part_type_to_str(type))))
+                    type = type & 0xF
+                    print(
+                        "type[%d] = %d (%s)"
+                        % (i_part, type, multipatch_part_type_to_str(type))
+                    )
                     subgeomtype.append(type)
 
                 read_tab_xy(f, nb_geoms, tab_nb_points)
@@ -779,11 +798,11 @@ for fid in range(nfeaturesx):
                 if (geom_type & 0x40000000) != 0:
                     read_tab_m(f, nb_geoms, tab_nb_points)
 
-                #print("actual_length = %d vs %d" % (f.tell() - saved_offset, geom_len))
+                # print("actual_length = %d vs %d" % (f.tell() - saved_offset, geom_len))
 
             if geom_type == 8 or geom_type == 18 or geom_type == 20:
                 nb_total_points = read_varuint(f)
-                print(("nb_total_points: %d" % nb_total_points))
+                print("nb_total_points: %d" % nb_total_points)
 
                 read_bbox(f)
 
@@ -792,25 +811,25 @@ for fid in range(nfeaturesx):
                     vi = read_varint(f)
                     dx_int = dx_int + vi
                     x = dx_int / xyscale + xorig
-                    vi = read_varint(f) 
+                    vi = read_varint(f)
                     dy_int = dy_int + vi
                     y = dy_int / xyscale + yorig
-                    print(("[%d] x=%.15f y=%.15f" % (i, x, y)))
+                    print("[%d] x=%.15f y=%.15f" % (i, x, y))
 
                 if geom_type == 18 or geom_type == 20:
                     dz_int = 0
                     for i in range(nb_total_points):
-                        vi = read_varint(f) 
+                        vi = read_varint(f)
                         dz_int = dz_int + vi
                         z = dz_int / zscale + zorig
-                        print(("[%d] z=%.15f" % (i, z)))
+                        print("[%d] z=%.15f" % (i, z))
 
             if geom_type == 1:
                 vi = read_varuint(f) - 1
                 x0 = vi / xyscale + xorig
                 vi = read_varuint(f) - 1
                 y0 = vi / xyscale + yorig
-                print(("%.15f %.15f" % (x0, y0)))
+                print(f"{x0:.15f} {y0:.15f}")
 
             if geom_type == 9:
                 vi = read_varuint(f) - 1
@@ -819,14 +838,20 @@ for fid in range(nfeaturesx):
                 y0 = vi / xyscale + yorig
                 vi = read_varuint(f) - 1
                 z0 = vi / zscale + zorig
-                print(("%.15f %.15f %.15f" % (x0, y0, z0)))
+                print(f"{x0:.15f} {y0:.15f} {z0:.15f}")
 
-            if geom_type == 3 or geom_type == 5 or geom_type == 10 or geom_type == 13 or geom_type == 23 or geom_type == 19:
-
+            if (
+                geom_type == 3
+                or geom_type == 5
+                or geom_type == 10
+                or geom_type == 13
+                or geom_type == 23
+                or geom_type == 19
+            ):
                 nb_total_points = read_varuint(f)
-                print(("nb_total_points: %d" % nb_total_points))
+                print("nb_total_points: %d" % nb_total_points)
                 nb_geoms = read_varuint(f)
-                print(("nb_geoms: %d" % nb_geoms))
+                print("nb_geoms: %d" % nb_geoms)
 
                 read_bbox(f)
                 tab_nb_points = read_tab_nbpoints(f, nb_geoms, nb_total_points)
@@ -836,9 +861,9 @@ for fid in range(nfeaturesx):
                 if geom_type == 10 or geom_type == 13 or geom_type == 19:
                     read_tab_z(f, nb_geoms, tab_nb_points)
 
-                print(('cur_offset = %d' % f.tell()))
+                print("cur_offset = %d" % f.tell())
 
             f.seek(saved_offset + geom_len, 0)
 
         else:
-            print(('unhandled type : %d' % fields[ifield].type))
+            print("unhandled type : %d" % fields[ifield].type)
