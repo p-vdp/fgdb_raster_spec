@@ -1,0 +1,33 @@
+[workspace]
+channels = ['conda-forge']
+platforms = ['linux-64']
+
+[environments]
+py2 = { features = ["py2"], no-default-feature = true }
+py3 = { features = ["py3"], no-default-feature = true }
+
+[environments.dev]
+features = ["py3"]
+
+[environments.dev.dependencies]
+ruff = ">=0.17.8,<0.18"
+pixi-pycharm = ">=0.0.13,<0.0.14"
+pylint = ">=4.2.1,<5"
+
+[feature.py3]
+constraints = { python = "3.*" }
+dependencies = { python = ">=3.15.3,<3.16" }
+
+[feature.py2]
+constraints = { python = "2.*" }
+dependencies = { python = ">=2.7.15,<2.8" }
+
+[tasks]
+dump2to3 = { cmd = "pixi exec --with python=3.12 2to3 dump_gdb.py -o /tmp -n -w && cp /tmp/dump_gdb.py ./dump_gdb_py3.py", default-environment = "dev", description = "Convert from Python 2 to 3" }
+dump-py2 = { cmd = "python dump_gdb.py", default-environment = "py2", description = "Dump a table in Python 2" }
+dump-py3 = { cmd = "python dump_gdb_py3.py", default-environment = "py3", description = "Dump a table in Python 3" }
+lint = { cmd = "ruff format dump_gdb_py3.py && ruff check dump_gdb_py3.py --fix --unsafe-fixes", default-environment = "dev", description = "Ruff format and check fix" }
+lint-dup = { cmd = "pylint --disable=all --enable=duplicate-code dump_gdb_py3.py --min-similarity-lines 12", default-environment = "dev", description = "Detect duplicated Python code" }
+typecheck = { cmd = "ty check dump_gdb_py3.py --fix", default-environment = "dev", description = "ty check fix" }
+test = { cmd = "bash ./test.sh", description = "Dump a sample table in py2 and py3 and assert that they are byte identical" }
+gate = { depends-on = ["lint", "lint-dup", "typecheck", "test"] }
