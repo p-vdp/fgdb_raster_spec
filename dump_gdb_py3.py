@@ -37,7 +37,11 @@ import tempfile
 
 
 class FieldDesc:
-    pass
+    name: str = ""
+    alias: str = ""
+    type: int = 0
+    nullable: bool = True
+    width: int = 0
 
 
 def write_bytes_line(prefix, data, suffix=""):
